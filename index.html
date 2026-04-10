@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>食安打地鼠：打擊黑心</title>
+    
+    <!-- 動態產生專屬圖示與 Manifest -->
+    <link rel="icon" id="favicon" href="">
+    <link rel="apple-touch-icon" id="apple-icon" href="">
+    <link rel="manifest" id="manifest-link">
+
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: 'Microsoft JhengHei', '微軟正黑體', sans-serif;
+            background: #2d6a4f; /* 深綠色背景 */
+            color: #333;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            max-width: 600px;
+            margin: 0 auto;
+            background: #95d5b2;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            transition: background-color 0.3s;
+        }
+
+        /* 衝刺期紅色警告背景 */
+        .sprint-mode { background-color: #ffb3c6 !important; }
+
+        /* 頂部儀表板 */
+        #header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 20px;
+            background: #1b4332;
+            color: white;
+            z-index: 10;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+        }
+
+        .stat-box {
+            background: rgba(255,255,255,0.2);
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-size: 24px;
+            font-weight: bold;
+        }
+        .stat-box.score { color: #ffd166; }
+        
+        .time-warning { color: #ff4d6d !important; animation: pulse 0.5s infinite; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+
+        /* 遊戲區域 (地鼠洞九宮格) */
+        #play-area {
+            flex-grow: 1;
+            position: relative;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 15px;
+            padding: 20px;
+            align-items: center;
+            justify-items: center;
+        }
+
+        /* 地鼠洞設計 */
+        .hole {
+            width: 100px;
+            height: 100px;
+            background: #40291d; /* 泥土深色 */
+            border-radius: 50%;
+            position: relative;
+            overflow: hidden;
+            box-shadow: inset 0 15px 25px rgba(0,0,0,0.8), 0 5px 0 rgba(255,255,255,0.2);
+            border: 4px solid #5a3d2b;
+        }
+
+        /* 地鼠本體 */
+        .mole {
+            width: 80%;
+            height: 80%;
+            position: absolute;
+            bottom: -100%; /* 預設藏在洞裡 */
+            left: 10%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 65px;
+            border-radius: 40px 40px 0 0;
+            transition: bottom 0.15s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            cursor: pointer;
+            filter: drop-shadow(0 -5px 5px rgba(0,0,0,0.3));
+        }
+
+        /* 不同種類的地鼠外觀 */
+        .mole.bad { background: #ff4d6d; border: 3px solid #c9184a; border-bottom: none; }
+        .mole.good { background: #52b788; border: 3px solid #2d6a4f; border-bottom: none; }
+
+        .mole.up { bottom: 0; } /* 冒出來 */
+        .mole.hit { 
+            bottom: -50%; 
+            transform: scale(0.8) rotate(15deg); 
+            filter: brightness(0.5) sepia(1); 
+            transition: all 0.1s;
+        } /* 被打到的特效 */
+
+        /* 浮動加扣分特效 */
+        .floating-text {
+            position: absolute;
+            font-weight: 900;
+            font-size: 36px;
+            pointer-events: none;
+            animation: floatUp 0.6s ease-out forwards;
+            z-index: 20;
+            text-shadow: 2px 2px 0 #fff, -2px -2px 0 #fff, 0 0 10px rgba(0,0,0,0.5);
+        }
+
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(1); opacity: 1; }
+            100% { transform: translateY(-50px) scale(1.5); opacity: 0; }
+        }
+
+        /* 疊加畫面 (開始與結束) */
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.95);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 30; text-align: center; padding: 20px; box-sizing: border-box;
+        }
+        .overlay.hidden { display: none; }
+        .overlay h1 { color: #1b4332; font-size: 48px; margin-bottom: 10px; line-height: 1.1; }
+        .overlay p { font-size: 22px; font-weight: bold; line-height: 1.5; color: #444; margin-bottom: 20px; }
+
+        .btn-start {
+            background: #ff4d6d; color: white; border: none; padding: 15px 50px;
+            font-size: 32px; font-weight: bold; border-radius: 40px; cursor: pointer;
+            box-shadow: 0 6px 0 #c9184a; transition: all 0.1s; margin-top: 10px;
+        }
+        .btn-start:active { transform: translateY(6px); box-shadow: 0 0px 0 #c9184a; }
+
+        .rules-icons { display: flex; flex-direction: column; gap: 15px; margin-bottom: 20px; width: 100%; align-items: center; }
+        .rule-row { display: flex; flex-direction: column; align-items: center; justify-content: center; background: #f8f9fa; padding: 15px 20px; border-radius: 15px; width: 85%; border: 3px solid #ccc; gap: 10px; }
+        .emoji-group { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+        .icon-item { font-size: 38px; width: 55px; height: 55px; display: flex; justify-content: center; align-items: center; border-radius: 50%; background: #eee; }
+        .icon-item.bad { background: #ffb3c6; border: 2px solid #c9184a; }
+        .icon-item.good { background: #b7e4c7; border: 2px solid #2d6a4f; }
+        .rule-text { font-size: 18px; font-weight: 900; text-align: center; line-height: 1.3;}
+
+        .score-board { background: #f8f9fa; border: 4px dashed #2d6a4f; border-radius: 20px; padding: 20px 40px; margin: 20px 0; width: 80%; }
+        
+        /* 槌子游標特效 (純 CSS 裝飾，適用滑鼠) */
+        #play-area { cursor: crosshair; }
+        .hole { cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="header">
+        <div class="stat-box score">🛡️ <span id="score-display">0</span> 分</div>
+        <div class="stat-box" id="time-box">⏱️ <span id="time-display">30</span> 秒</div>
+    </div>
+
+    <!-- 動態生成 9 個地鼠洞 -->
+    <div id="play-area">
+        <div class="hole" id="hole-0"><div class="mole"></div></div>
+        <div class="hole" id="hole-1"><div class="mole"></div></div>
+        <div class="hole" id="hole-2"><div class="mole"></div></div>
+        <div class="hole" id="hole-3"><div class="mole"></div></div>
+        <div class="hole" id="hole-4"><div class="mole"></div></div>
+        <div class="hole" id="hole-5"><div class="mole"></div></div>
+        <div class="hole" id="hole-6"><div class="mole"></div></div>
+        <div class="hole" id="hole-7"><div class="mole"></div></div>
+        <div class="hole" id="hole-8"><div class="mole"></div></div>
+    </div>
+
+    <!-- 開始畫面 -->
+    <div id="start-screen" class="overlay">
+        <h1>食安打地鼠<br><span style="font-size: 36px; color: #ff4d6d;">打擊黑心</span></h1>
+        <p style="margin-bottom: 10px;">拿起你的正義之槌！<br>痛擊黑心事物，保護良心店家！</p>
+        
+        <div class="rules-icons">
+            <div class="rule-row" style="border-color: #ff4d6d; background: #fff0f3;">
+                <div class="rule-text" style="color: #c9184a;">👇 看到這些...<span style="font-size:24px; display:block; margin-top:5px;">用力打下去！(得分)</span></div>
+                <div class="emoji-group">
+                    <div class="icon-item bad">👺</div>
+                    <div class="icon-item bad">🦠</div>
+                    <div class="icon-item bad">🧧</div>
+                    <div class="icon-item bad">☠️</div>
+                </div>
+            </div>
+            <div class="rule-row" style="border-color: #52b788; background: #e8f5e9;">
+                <div class="rule-text" style="color: #2d6a4f;">👇 看到這些...<span style="font-size:24px; display:block; margin-top:5px;">千萬別打錯！(大扣分)</span></div>
+                <div class="emoji-group">
+                    <div class="icon-item good">👩‍🍳</div>
+                    <div class="icon-item good">🍎</div>
+                    <div class="icon-item good">✅</div>
+                </div>
+            </div>
+        </div>
+        
+        <button id="btn-start-game" class="btn-start">開始打擊</button>
+    </div>
+
+    <!-- 結束畫面 -->
+    <div id="end-screen" class="overlay hidden">
+        <h1 id="end-title">稽查結束</h1>
+        <p id="end-message" style="color: #555;">評語</p>
+        
+        <div class="score-board">
+            <div style="font-size: 24px; color: #555; margin-bottom: 10px;">本次總積分</div>
+            <div style="font-size: 70px; color: #ff4d6d; font-weight: 900; line-height: 1;" id="final-score">0</div>
+            <div style="font-size: 20px; color: #888; margin-top: 15px; font-weight: bold;">
+                ( 本局極限滿分：<span id="max-score">0</span> )
+            </div>
+        </div>
+
+        <button id="btn-restart" class="btn-start" style="font-size: 26px; background: #2d6a4f; box-shadow: 0 6px 0 #1b4332;">再打一局</button>
+    </div>
+</div>
+
+<script>
+    // === APP 圖示自動生成 (地鼠槌子風格) ===
+    const customIconSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="bgG" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#ffb3c6"/><stop offset="100%" stop-color="#ff4d6d"/></linearGradient><filter id="sd"><feDropShadow dx="0" dy="10" stdDeviation="15" flood-color="#000" flood-opacity="0.4"/></filter></defs><rect width="512" height="512" rx="115" fill="url(#bgG)"/><circle cx="256" cy="350" r="120" fill="#40291d" filter="url(#sd)"/><path d="M 180 320 Q 256 150 332 320" fill="#ff4d6d" stroke="#c9184a" stroke-width="20"/><text x="256" y="280" font-size="100" text-anchor="middle" dominant-baseline="middle">👺</text><path d="M 380 380 L 120 120" stroke="#7f4f24" stroke-width="40" stroke-linecap="round" filter="url(#sd)"/><rect x="80" y="80" width="140" height="80" rx="20" fill="#2d6a4f" transform="rotate(45 150 120)" filter="url(#sd)"/></svg>`;
+    const iconUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(customIconSVG);
+    document.getElementById('apple-icon').href = iconUrl;
+    document.getElementById('favicon').href = iconUrl;
+    
+    const manifest = { "name": "食安打地鼠", "short_name": "打擊黑心", "start_url": ".", "display": "standalone", "background_color": "#ffffff", "theme_color": "#ff4d6d", "icons": [{"src": iconUrl, "sizes": "512x512", "type": "image/svg+xml"}] };
+    const blob = new Blob([JSON.stringify(manifest)], {type: 'application/json'});
+    document.getElementById('manifest-link').href = URL.createObjectURL(blob);
+
+    // === 音效系統 ===
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    let audioCtx;
+
+    function initAudio() {
+        if (!audioCtx) audioCtx = new AudioContext();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playSound(type) {
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        osc.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+
+        if (type === 'hitBad') { // 打中黑心 (沉重打擊聲)
+            osc.type = 'square'; osc.frequency.setValueAtTime(150, audioCtx.currentTime); osc.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.1);
+            gainNode.gain.setValueAtTime(0.8, audioCtx.currentTime); gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.15);
+        } else if (type === 'hitGood') { // 誤擊好人 (尖銳錯誤聲)
+            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(400, audioCtx.currentTime); osc.frequency.linearRampToValueAtTime(200, audioCtx.currentTime + 0.2);
+            gainNode.gain.setValueAtTime(0.6, audioCtx.currentTime); gainNode.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+        } else if (type === 'sprint') { // 衝刺警報
+            osc.type = 'sine'; osc.frequency.setValueAtTime(800, audioCtx.currentTime); osc.frequency.setValueAtTime(1000, audioCtx.currentTime + 0.1);
+            gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime); gainNode.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+        }
+    }
+
+    // === 遊戲設定與資料 ===
+    const MOLES_DATA = [
+        { type: 'bad', emoji: '👺', points: 10 }, // 黑心商人
+        { type: 'bad', emoji: '🦠', points: 10 }, // 細菌毒素
+        { type: 'bad', emoji: '🧧', points: 15 }, // 關說紅包 (高分)
+        { type: 'bad', emoji: '☠️', points: 10 }, // 毒化物
+        { type: 'good', emoji: '👩‍🍳', points: -20 }, // 良心店家 (誤打扣重分)
+        { type: 'good', emoji: '🍎', points: -15 }, // 新鮮食材
+        { type: 'good', emoji: '✅', points: -15 }  // 合格標章
+    ];
+
+    let score = 0;
+    let maxPossibleScore = 0; 
+    let timeLeft = 30;
+    let gameInterval;
+    let spawnTimer;
+    let isPlaying = false;
+    const holes = document.querySelectorAll('.hole');
+
+    const uiScore = document.getElementById('score-display');
+    const uiTime = document.getElementById('time-display');
+    const timeBox = document.getElementById('time-box');
+    const playArea = document.getElementById('play-area');
+
+    // 綁定事件
+    document.getElementById('btn-start-game').addEventListener('click', startGame);
+    document.getElementById('btn-restart').addEventListener('click', showStartScreen);
+
+    // 綁定每個地鼠的點擊事件 (使用 pointerdown 達到零延遲手感)
+    holes.forEach((hole, index) => {
+        const moleEl = hole.querySelector('.mole');
+        moleEl.addEventListener('pointerdown', (e) => {
+            e.preventDefault(); // 防止手機雙擊放大
+            whack(index, moleEl);
+        });
+    });
+
+    function showStartScreen() {
+        document.getElementById('end-screen').classList.add('hidden');
+        document.getElementById('start-screen').classList.remove('hidden');
+        timeBox.classList.remove('time-warning');
+        playArea.classList.remove('sprint-mode');
+        holes.forEach(h => {
+            const m = h.querySelector('.mole');
+            m.classList.remove('up', 'hit');
+        });
+    }
+
+    function startGame() {
+        initAudio();
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('end-screen').classList.add('hidden');
+        
+        score = 0; maxPossibleScore = 0; timeLeft = 30; isPlaying = true;
+        updateUI();
+        
+        gameInterval = setInterval(() => {
+            timeLeft--; updateUI();
+
+            // 最後 5 秒衝刺期
+            if (timeLeft === 5) {
+                playSound('sprint');
+                timeBox.classList.add('time-warning');
+                playArea.classList.add('sprint-mode');
+                showFloatingTextCenter("🔥 瘋狂竄出 🔥");
+            }
+
+            if (timeLeft <= 0) endGame();
+        }, 1000);
+
+        spawnMole();
+    }
+
+    function updateUI() {
+        uiScore.innerText = score;
+        uiTime.innerText = timeLeft;
+    }
+
+    function randomTime(min, max) { return Math.round(Math.random() * (max - min) + min); }
+
+    function spawnMole() {
+        if (!isPlaying) return;
+
+        // 找一個空的洞
+        const emptyHoles = Array.from(holes).filter(h => !h.querySelector('.mole').classList.contains('up'));
+        if (emptyHoles.length === 0) {
+            spawnTimer = setTimeout(spawnMole, 200);
+            return;
+        }
+
+        const hole = emptyHoles[Math.floor(Math.random() * emptyHoles.length)];
+        const moleEl = hole.querySelector('.mole');
+
+        // 決定冒出來的是好人還是壞人 (70%機率是壞人)
+        const isBad = Math.random() > 0.3;
+        const filteredData = MOLES_DATA.filter(m => m.type === (isBad ? 'bad' : 'good'));
+        const moleData = filteredData[Math.floor(Math.random() * filteredData.length)];
+
+        // 設定地鼠屬性
+        moleEl.innerText = moleData.emoji;
+        moleEl.className = `mole ${moleData.type}`; // 重置 class 並加上 type
+        moleEl.dataset.points = moleData.points;
+        moleEl.dataset.type = moleData.type;
+        moleEl.dataset.isHit = "false"; // 標記是否被打過
+
+        // 將這隻地鼠的最高分數加入滿分池 (如果是壞人)
+        if (moleData.type === 'bad') {
+            maxPossibleScore += moleData.points;
+        }
+
+        // 冒出來
+        moleEl.classList.add('up');
+
+        // 決定停留時間與下一次生成的時間 (隨時間減少而變快)
+        let stayTime = randomTime(600, 1200);
+        let nextSpawn = randomTime(400, 1000);
+
+        if (timeLeft <= 5) {
+            stayTime = randomTime(400, 800); // 衝刺期縮短停留時間
+            nextSpawn = randomTime(150, 400); // 瘋狂生成
+        }
+
+        // 時間到自動縮回去
+        setTimeout(() => {
+            if (isPlaying && moleEl.classList.contains('up')) {
+                moleEl.classList.remove('up');
+            }
+        }, stayTime);
+
+        // 安排下一隻地鼠
+        spawnTimer = setTimeout(spawnMole, nextSpawn);
+    }
+
+    function whack(index, moleEl) {
+        if (!isPlaying || !moleEl.classList.contains('up') || moleEl.dataset.isHit === "true") return;
+
+        moleEl.dataset.isHit = "true"; // 防止重複點擊
+        
+        const type = moleEl.dataset.type;
+        const points = parseInt(moleEl.dataset.points);
+        
+        // 抓取相對於遊戲區的位置，以顯示浮動文字
+        const rect = moleEl.getBoundingClientRect();
+        const playAreaRect = playArea.getBoundingClientRect();
+        const x = rect.left - playAreaRect.left + 30;
+        const y = rect.top - playAreaRect.top;
+
+        if (type === 'bad') {
+            score += points;
+            playSound('hitBad');
+            showFloatingText(x, y, `+${points}`, '#ff4d6d');
+            moleEl.classList.add('hit'); // 扁掉特效
+            setTimeout(() => { moleEl.classList.remove('up', 'hit'); }, 150); // 快速收回
+        } else {
+            score += points; // 扣分
+            playSound('hitGood');
+            showFloatingText(x, y, `${points}`, '#333');
+            moleEl.classList.remove('up'); // 嚇到馬上縮回
+            playArea.style.backgroundColor = "#ffccd5"; // 畫面閃紅警告
+            setTimeout(() => { 
+                if(!playArea.classList.contains('sprint-mode')) playArea.style.backgroundColor = ""; 
+            }, 200);
+        }
+
+        if (score < 0) score = 0; // 不扣到負分
+        updateUI();
+    }
+
+    function showFloatingText(x, y, text, color) {
+        const el = document.createElement('div');
+        el.className = 'floating-text';
+        el.innerText = text;
+        el.style.left = x + 'px';
+        el.style.top = y + 'px';
+        el.style.color = color;
+        playArea.appendChild(el);
+        setTimeout(() => { if(el.parentNode) el.parentNode.removeChild(el); }, 600);
+    }
+
+    function showFloatingTextCenter(text) {
+        const el = document.createElement('div');
+        el.className = 'floating-text';
+        el.innerText = text;
+        el.style.left = '50%';
+        el.style.top = '50%';
+        el.style.transform = 'translate(-50%, -50%)';
+        el.style.color = '#c9184a';
+        el.style.fontSize = '48px';
+        playArea.appendChild(el);
+        setTimeout(() => { if(el.parentNode) el.parentNode.removeChild(el); }, 1000);
+    }
+
+    function endGame() {
+        isPlaying = false;
+        clearInterval(gameInterval);
+        clearTimeout(spawnTimer);
+        document.getElementById('end-screen').classList.remove('hidden');
+        
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('max-score').innerText = maxPossibleScore;
+
+        const endTitle = document.getElementById('end-title');
+        const endMessage = document.getElementById('end-message');
+
+        let ratio = maxPossibleScore > 0 ? score / maxPossibleScore : 0;
+        let accuracyPercent = Math.round(ratio * 100);
+
+        if (ratio >= 0.9 && score >= 100) {
+            endTitle.innerText = "👑 傳奇鐵面無私 👑"; 
+            endTitle.style.color = "#ffd166";
+            endTitle.style.textShadow = "0 0 20px rgba(255, 209, 102, 0.8)"; 
+            endMessage.innerText = `得分率 ${accuracyPercent}%！精準的判斷與神級手速，黑心商人都怕你！`;
+        } else if (ratio >= 0.7) {
+            endTitle.innerText = "🌟 優秀廉政先鋒"; 
+            endTitle.style.color = "#ff4d6d";
+            endTitle.style.textShadow = "none";
+            endMessage.innerText = `得分率 ${accuracyPercent}%！成功守護了食安，表現非常出色！`;
+        } else if (ratio >= 0.4) {
+            endTitle.innerText = "👍 努力的實習生"; 
+            endTitle.style.color = "#2d6a4f";
+            endTitle.style.textShadow = "none";
+            endMessage.innerText = `得分率 ${accuracyPercent}%！有抓到壞人，但也要小心別誤傷好店家喔！`;
+        } else {
+            endTitle.innerText = "🚨 貪腐與食安破口"; 
+            endTitle.style.color = "#555";
+            endTitle.style.textShadow = "none";
+            endMessage.innerText = `得分率 ${accuracyPercent}%！錯過太多目標，或是打錯太多好人了！請再挑戰一次！`;
+        }
+    }
+</script>
+</body>
+</html>
